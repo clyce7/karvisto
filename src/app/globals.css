@@ -1,0 +1,75 @@
+@import "tailwindcss";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/bricolage-grotesque";
+
+@theme {
+  --font-sans: "DM Sans Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "DM Sans Variable", system-ui, sans-serif;
+
+  --color-ink: #1f1a17;
+  --color-ink-2: #4a413b;
+  --color-muted: #6b5f57;
+  --color-line: #efe9e4;
+  --color-line-2: #e2d9d2;
+  --color-row: #f1ebe6;
+  --color-soft: #f5f0ec;
+
+  --color-brand: #c63d10;
+  --color-brand-ink: #a8330c;
+  --color-brand-deep: #8a2a08;
+
+  --color-peach: #ffe7db;
+  --color-peach-ink: #5a2a16;
+  --color-sky: #dcebff;
+  --color-sky-ink: #1b3a66;
+  --color-sun: #fff0c2;
+  --color-sun-ink: #5c4300;
+  --color-mint: #daf2e3;
+  --color-mint-ink: #14472b;
+
+  --color-c-green: #1e8a4f;
+  --color-c-blue: #2f6fcc;
+  --color-c-amber: #e0a800;
+  --color-bar: #f3d9cc;
+}
+
+body {
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--color-c-blue);
+  outline-offset: 2px;
+}
+
+.tablo {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tablo th {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-line);
+  white-space: nowrap;
+}
+.tablo td {
+  font-size: 15px;
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--color-row);
+}
+.tablo tr:last-child td {
+  border-bottom: 0;
+}
+.tablo .r {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
