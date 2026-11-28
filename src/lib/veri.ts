@@ -1,152 +1,182 @@
-// Ekranların veri kapısı. Şimdilik örnek veriden okur; veritabanı gelince
-// yalnız bu dosyanın içi değişir, ekranlar aynı kalır.
+// Ekranların okuduğu hesaplanmış veriler. Girdi her zaman firmanın reçeteleri ve
+// hammaddeleridir (veritabanından ya da testte örnek veriden). Satış rakamları
+// şimdilik örnek veridir; satış veritabanı gelince (Tur 3) yalnız bu dosya değişir.
 
 import * as ornek from "./ornek-veri";
 import {
-  type Recete,
+  type CozulmusRecete,
+  type HamHammadde,
+  type HamRecete,
   type UrunSatisi,
   degisimYuzdesi,
+  durumBul,
   onerilenPartiFiyati,
-  receteDurumu,
-  receteMaliyeti,
+  receteleriCoz,
   topla,
   urunKari,
   zamEtkisi,
 } from "./hesap";
 
-export const firma = ornek.firma;
 export const gun = ornek.gun;
 export const eslestirme = ornek.eslestirme;
 
-export function receteleriGetir() {
-  return ornek.receteler.map((r) => {
-    const m = receteMaliyeti(r);
-    return { recete: r, maliyet: m, durum: receteDurumu(m.oran, firma.hedefOran) };
-  });
+export interface FirmaAyari {
+  hedefOran: number;
+  fiyatAdimi: number;
 }
 
-export function receteGetir(id: string) {
-  const r = ornek.receteler.find((x) => x.id === id);
-  if (!r) return null;
-  const m = receteMaliyeti(r);
-  const onerilen = onerilenPartiFiyati(m.parti, firma.hedefOran, firma.fiyatAdimi);
-  const satis = satislariGetir().find((s) => s.receteId === id) ?? null;
-  return {
-    recete: r,
-    maliyet: m,
-    durum: receteDurumu(m.oran, firma.hedefOran),
-    onerilenParti: onerilen,
-    onerilenBirim: onerilen / r.verim,
-    zamlar: zamlananlar().filter((z) => r.bilesenler.some((b) => b.hammaddeId === z.id)),
-    satis,
-  };
-}
+export class Veri {
+  readonly cozulmus: Map<string, CozulmusRecete>;
 
-function birimMaliyet(r: Recete) {
-  return receteMaliyeti(r).birim;
-}
+  constructor(
+    readonly hamReceteler: HamRecete[],
+    readonly hamHammaddeler: HamHammadde[],
+    readonly ayar: FirmaAyari,
+  ) {
+    this.cozulmus = receteleriCoz(hamReceteler, hamHammaddeler);
+  }
 
-export function satislariGetir(): UrunSatisi[] {
-  return ornek.satislar.map((s) => {
-    const r = ornek.receteler.find((x) => x.id === s.receteId);
-    const maliyet = s.maliyet ?? (r ? s.miktar * birimMaliyet(r) : 0);
-    return { ...s, maliyet };
-  });
-}
+  // --- Reçeteler ve hammaddeler (gerçek veri) ---
 
-export function gunOzeti() {
-  const satislar = satislariGetir();
-  const ciro = topla(satislar, (s) => s.ciro);
-  const fis = topla(ornek.subeler, (s) => s.fis);
-  const kar = topla(satislar, (s) => urunKari(s).kar);
-  return {
-    ciro,
-    fis,
-    sepet: ciro / fis,
-    kar,
-    karOrani: kar / ciro,
-    degisim: ornek.genelDegisim,
-  };
-}
+  receteler() {
+    return [...this.cozulmus.values()].map((c) => ({
+      ...c,
+      durum: durumBul(c, this.ayar.hedefOran),
+    }));
+  }
 
-export function subeleriGetir() {
-  return [...ornek.subeler]
-    .sort((a, b) => b.ciro - a.ciro)
-    .map((s, i) => ({ ...s, sira: i + 1, sepet: s.ciro / s.fis }));
-}
+  recete(id: string) {
+    const c = this.cozulmus.get(id);
+    if (!c) return null;
+    const onerilenParti = onerilenPartiFiyati(c.maliyet.parti, this.ayar.hedefOran, this.ayar.fiyatAdimi);
+    return {
+      ...c,
+      durum: durumBul(c, this.ayar.hedefOran),
+      onerilenParti,
+      onerilenBirim: onerilenParti / c.recete.verim,
+      zamlar: this.zamlananlar().filter((z) => c.recete.bilesenler.some((b) => b.hammaddeId === z.id)),
+      /** Bu reçeteyi içinde kullanan reçeteler */
+      kullananlar: this.receteler().filter((r) =>
+        r.recete.bilesenler.some((b) => b.araReceteId === id),
+      ),
+    };
+  }
 
-export function saatlikGetir() {
-  const enCok = Math.max(...ornek.saatlik.map((s) => s.fis));
-  return ornek.saatlik.map((s) => ({ ...s, oran: s.fis / enCok, zirve: s.fis === enCok }));
-}
+  hammaddeler() {
+    return this.hamHammaddeler.map((h) => ({
+      ...h,
+      degisim: h.fiyat !== null && h.oncekiFiyat !== null ? degisimYuzdesi(h.fiyat, h.oncekiFiyat) : 0,
+      receteSayisi: this.hamReceteler.filter((r) => r.bilesenler.some((b) => b.hammaddeId === h.id)).length,
+    }));
+  }
 
-export function kategoriPaylari() {
-  const satislar = satislariGetir();
-  const toplam = topla(satislar, (s) => s.ciro);
-  const harita = new Map<string, number>();
-  for (const s of satislar) harita.set(s.kategori, (harita.get(s.kategori) ?? 0) + s.ciro);
-  return [...harita.entries()]
-    .map(([ad, ciro]) => ({ ad, ciro, pay: ciro / toplam }))
-    .sort((a, b) => (a.ad === "Diğer" ? 1 : b.ad === "Diğer" ? -1 : b.ciro - a.ciro));
-}
+  zamlananlar() {
+    return this.hammaddeler().filter((h) => h.degisim > 0);
+  }
 
-/** Kâra göre sıralı, reçetesi olan ürünler */
-export function enKazandiranlar(adet = 5) {
-  return satislariGetir()
-    .filter((s) => s.receteId)
-    .map((s) => ({ ...s, ...urunKari(s) }))
-    .sort((a, b) => b.kar - a.kar)
-    .slice(0, adet);
-}
-
-export function hammaddeleriGetir() {
-  return ornek.hammaddeler.map((h) => ({
-    ...h,
-    degisim: h.fiyat !== null && h.oncekiFiyat !== null ? degisimYuzdesi(h.fiyat, h.oncekiFiyat) : 0,
-    receteSayisi: ornek.receteler.filter((r) => r.bilesenler.some((b) => b.hammaddeId === h.id)).length,
-  }));
-}
-
-export function zamlananlar() {
-  return hammaddeleriGetir().filter((h) => h.degisim > 0);
-}
-
-/** Panodaki zam uyarısı: en çok kaybettiren zam ve en çok etkilenen reçete */
-export function zamUyarisi() {
-  let enBuyuk: { hammadde: string; yuzde: number; recete: Recete; partiKaybi: number } | null = null;
-  for (const h of zamlananlar()) {
-    for (const r of ornek.receteler) {
-      const kayip = zamEtkisi(r, h.id, h.oncekiFiyat!);
-      if (kayip > 0 && (!enBuyuk || kayip > enBuyuk.partiKaybi)) {
-        enBuyuk = { hammadde: h.ad, yuzde: h.degisim, recete: r, partiKaybi: kayip };
+  /** En çok kaybettiren zam ve en çok etkilenen reçete */
+  zamUyarisi() {
+    let enBuyuk: { hammadde: string; yuzde: number; recete: CozulmusRecete; partiKaybi: number } | null = null;
+    for (const h of this.zamlananlar()) {
+      for (const c of this.cozulmus.values()) {
+        if (c.ara) continue;
+        const kayip = zamEtkisi(c.recete, h.id, h.oncekiFiyat!);
+        if (kayip > 0 && (!enBuyuk || kayip > enBuyuk.partiKaybi)) {
+          enBuyuk = { hammadde: h.ad, yuzde: h.degisim, recete: c, partiKaybi: kayip };
+        }
       }
     }
+    return enBuyuk;
   }
-  return enBuyuk;
-}
 
-export function ayOzeti() {
-  const a = ornek.ay;
-  const gider = topla(a.kalemler, (k) => k.tutar);
-  const kar = a.ciro - gider;
-  const zararlilar = receteleriGetir()
-    .filter((r) => r.durum === "zarar")
-    .map((r) => {
-      const satilan = a.satilan[r.recete.id] ?? 0;
+  // --- Satışlar (şimdilik örnek veri) ---
+
+  private adaGore(ad: string | null) {
+    if (!ad) return null;
+    const k = ad.toLocaleLowerCase("tr");
+    return [...this.cozulmus.values()].find((c) => c.recete.ad.toLocaleLowerCase("tr") === k) ?? null;
+  }
+
+  satislar(): UrunSatisi[] {
+    return ornek.satislar.map((s) => {
+      const c = this.adaGore(s.receteAdi);
+      const maliyet = "maliyet" in s && s.maliyet !== undefined ? s.maliyet : c ? s.miktar * c.maliyet.birim : 0;
       return {
-        ...r,
-        satilan,
-        zarar: satilan * (r.maliyet.birim - r.recete.satisFiyati),
+        receteId: c?.recete.id ?? null,
+        ad: s.ad,
+        kategori: s.kategori,
+        birim: s.birim,
+        miktar: s.miktar,
+        fis: s.fis,
+        ciro: s.ciro,
+        maliyet,
+        degisim: s.degisim,
       };
     });
-  return {
-    etiket: a.etiket,
-    ad: a.ad,
-    ciro: a.ciro,
-    kar,
-    karOrani: kar / a.ciro,
-    kalemler: a.kalemler.map((k) => ({ ...k, pay: k.tutar / a.ciro })),
-    subeler: a.subeler.map((s) => ({ ...s, oran: s.kar / s.ciro })),
-    zararlilar,
-  };
+  }
+
+  gunOzeti() {
+    const satislar = this.satislar();
+    const ciro = topla(satislar, (s) => s.ciro);
+    const fis = topla(ornek.subeler, (s) => s.fis);
+    const kar = topla(satislar, (s) => urunKari(s).kar);
+    return { ciro, fis, sepet: ciro / fis, kar, karOrani: kar / ciro, degisim: ornek.genelDegisim };
+  }
+
+  subeler() {
+    return [...ornek.subeler]
+      .sort((a, b) => b.ciro - a.ciro)
+      .map((s, i) => ({ ...s, sira: i + 1, sepet: s.ciro / s.fis }));
+  }
+
+  saatlik() {
+    const enCok = Math.max(...ornek.saatlik.map((s) => s.fis));
+    return ornek.saatlik.map((s) => ({ ...s, oran: s.fis / enCok, zirve: s.fis === enCok }));
+  }
+
+  kategoriPaylari() {
+    const satislar = this.satislar();
+    const toplam = topla(satislar, (s) => s.ciro);
+    const harita = new Map<string, number>();
+    for (const s of satislar) harita.set(s.kategori, (harita.get(s.kategori) ?? 0) + s.ciro);
+    return [...harita.entries()]
+      .map(([ad, ciro]) => ({ ad, ciro, pay: ciro / toplam }))
+      .sort((a, b) => (a.ad === "Diğer" ? 1 : b.ad === "Diğer" ? -1 : b.ciro - a.ciro));
+  }
+
+  /** Kâra göre sıralı, reçetesi olan ürünler */
+  enKazandiranlar(adet = 5) {
+    return this.satislar()
+      .filter((s) => s.receteId)
+      .map((s) => ({ ...s, ...urunKari(s) }))
+      .sort((a, b) => b.kar - a.kar)
+      .slice(0, adet);
+  }
+
+  ayOzeti() {
+    const a = ornek.ay;
+    const gider = topla(a.kalemler, (k) => k.tutar);
+    const kar = a.ciro - gider;
+    const zararlilar = this.receteler()
+      .filter((r) => r.durum === "zarar")
+      .map((r) => {
+        const satilan = a.satilan[r.recete.ad] ?? 0;
+        return { ...r, satilan, zarar: satilan * (r.maliyet.birim - r.recete.satisFiyati) };
+      });
+    return {
+      etiket: a.etiket,
+      ad: a.ad,
+      ciro: a.ciro,
+      kar,
+      karOrani: kar / a.ciro,
+      kalemler: a.kalemler.map((k) => ({ ...k, pay: k.tutar / a.ciro })),
+      subeler: a.subeler.map((s) => ({ ...s, oran: s.kar / s.ciro })),
+      zararlilar,
+    };
+  }
+}
+
+/** Testler ve giriş gerektirmeyen örnek ekranlar için: tamamen örnek veriden */
+export function ornekVeri() {
+  return new Veri(ornek.receteler, ornek.hammaddeler, { hedefOran: 0.55, fiyatAdimi: 1000 });
 }

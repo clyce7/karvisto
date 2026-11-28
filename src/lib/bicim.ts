@@ -46,3 +46,39 @@ export function degisim(n: number): string {
 export function yuzTlde(oran: number): string {
   return `${ikiHane.format(oran * 100)} TL`;
 }
+
+/**
+ * Kullanıcının yazdığı sayıyı çözer: "1.450,50" -> 1450.5, "0,85" -> 0.85, "12.5" -> 12.5,
+ * "1.450" -> 1450. Geçersizse null.
+ */
+export function sayiCoz(girdi: unknown): number | null {
+  if (typeof girdi !== "string") return null;
+  let s = girdi.replace(/\s|TL|tl|₺/g, "");
+  if (s === "") return null;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** "1.450,50" -> 145050 kuruş */
+export function kurusCoz(girdi: unknown): number | null {
+  const n = sayiCoz(girdi);
+  return n === null ? null : Math.round(n * 100);
+}
+
+/** Forma geri yazmak için: 145050 -> "1450,50"; 0.85 -> "0,85" */
+export function alanaYaz(n: number | null | undefined, kurus = false): string {
+  if (n === null || n === undefined) return "";
+  const x = kurus ? n / 100 : n;
+  return (kurus ? x.toFixed(2) : String(x)).replace(".", ",");
+}
+
+/** "2026-11-24" -> "24 Kasım" */
+export function tarih(iso: string | null): string {
+  if (!iso) return "—";
+  return new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", timeZone: "UTC" }).format(
+    new Date(`${iso}T00:00:00Z`),
+  );
+}

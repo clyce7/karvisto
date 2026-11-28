@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 
 type Ton = "peach" | "sky" | "sun" | "mint" | "soft" | "ink";
 
@@ -12,13 +12,20 @@ const tonSinifi: Record<Ton, { zemin: string; yazi: string }> = {
   ink: { zemin: "bg-ink", yazi: "text-[#e7ddd6]" },
 };
 
-export function Logo() {
-  return (
-    <Link href="/pano" className="flex items-center gap-2.5 no-underline">
+/** baglanti=false: giriş gibi, henüz panoya gidilemeyen sayfalarda düz yazı olarak durur */
+export function Logo({ baglanti = true }: { baglanti?: boolean }) {
+  const ic = (
+    <>
       <span className="flex size-[34px] items-center justify-center rounded-full bg-brand font-display text-[17px] font-extrabold text-white">
         K
       </span>
       <span className="font-display text-[21px] font-extrabold text-ink">Karvisto</span>
+    </>
+  );
+  if (!baglanti) return <div className="flex items-center gap-2.5">{ic}</div>;
+  return (
+    <Link href="/pano" className="flex items-center gap-2.5 no-underline">
+      {ic}
     </Link>
   );
 }
@@ -221,8 +228,104 @@ export function Secim({ secenekler, secili }: { secenekler: string[]; secili: st
 export function TabloKutusu({ children, alt }: { children: ReactNode; alt?: ReactNode }) {
   return (
     <>
-      <div className="overflow-x-auto">{children}</div>
+      <div className="relative overflow-x-auto">{children}</div>
       {alt && <div className="px-3 pt-3.5 pb-1.5 text-sm text-muted">{alt}</div>}
     </>
+  );
+}
+
+const alanSinifi =
+  "h-12 w-full rounded-xl border border-[#d9cfc7] bg-white px-3.5 text-base text-ink placeholder:text-[#8a7d74]";
+
+/** Etiketli metin kutusu. ipucu: kutunun altındaki kısa açıklama. */
+export function Alan({
+  etiket,
+  ad,
+  ipucu,
+  son,
+  ...kalan
+}: {
+  etiket: string;
+  ad: string;
+  ipucu?: ReactNode;
+  /** kutunun sağında duran birim yazısı: TL, kg... */
+  son?: string;
+} & React.InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[15px] font-semibold">
+        {etiket}
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          name={ad}
+          autoComplete="off"
+          aria-describedby={ipucu ? `${id}-ipucu` : undefined}
+          className={alanSinifi}
+          {...kalan}
+        />
+        {son && (
+          <span aria-hidden="true" className="shrink-0 text-[15px] font-semibold text-ink-2">
+            {son}
+          </span>
+        )}
+      </div>
+      {ipucu && (
+        <p id={`${id}-ipucu`} className="mt-1.5 text-sm text-muted">
+          {ipucu}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Secenek({
+  etiket,
+  ad,
+  ipucu,
+  children,
+  ...kalan
+}: {
+  etiket: string;
+  ad: string;
+  ipucu?: ReactNode;
+  children: ReactNode;
+} & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[15px] font-semibold">
+        {etiket}
+      </label>
+      <select id={id} name={ad} aria-describedby={ipucu ? `${id}-ipucu` : undefined} className={alanSinifi} {...kalan}>
+        {children}
+      </select>
+      {ipucu && (
+        <p id={`${id}-ipucu`} className="mt-1.5 text-sm text-muted">
+          {ipucu}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Henüz veri olmayan ekranlar için: ne olduğunu ve ne yapılacağını söyler */
+export function BosDurum({
+  baslik,
+  children,
+  eylem,
+}: {
+  baslik: string;
+  children: ReactNode;
+  eylem?: ReactNode;
+}) {
+  return (
+    <div className="rounded-[22px] border border-dashed border-line-2 px-6 py-12 text-center">
+      <h2 className="font-display text-2xl font-extrabold">{baslik}</h2>
+      <p className="mx-auto mt-2 max-w-[520px] text-base leading-normal text-ink-2">{children}</p>
+      {eylem && <div className="mt-5 flex flex-wrap justify-center gap-2.5">{eylem}</div>}
+    </div>
   );
 }

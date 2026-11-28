@@ -1,7 +1,7 @@
 // Bütün maliyet ve kâr hesapları bu dosyadadır; ekranlar hesap yapmaz, buradan okur.
 // Para kuruş cinsindendir. Ara sonuçlar yuvarlanmaz; yuvarlama yalnız en sonda yapılır.
 
-export type Birim = "kg" | "adet";
+export type Birim = "kg" | "lt" | "adet";
 
 export type BilesenTuru = "hammadde" | "ara" | "iscilik" | "gider";
 
@@ -15,6 +15,12 @@ export interface Bilesen {
   birimFiyat: number;
   /** hammadde ise hangi hammadde olduğu */
   hammaddeId?: string;
+  /** ara ürün ise hangi reçete olduğu */
+  araReceteId?: string;
+  /** veritabanındaki bileşen satırı */
+  id?: string;
+  /** fiyatı bilinmediği için 0 sayılan satır */
+  eksik?: boolean;
 }
 
 export interface Recete {
@@ -32,6 +38,8 @@ export interface Recete {
   satisFiyati: number;
   alerjenler: string[];
   bilesenler: Bilesen[];
+  /** ara ürün: satılmaz, başka reçetelerin içine girer */
+  ara?: boolean;
 }
 
 export function bilesenTutari(b: Bilesen): number {
@@ -128,4 +136,147 @@ export function urunKari(u: UrunSatisi) {
 
 export function topla<T>(liste: T[], sec: (x: T) => number): number {
   return liste.reduce((t, x) => t + sec(x), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Veritabanındaki ham kayıtlardan hesaplanabilir reçeteye
+// ---------------------------------------------------------------------------
+
+export interface HamHammadde {
+  id: string;
+  ad: string;
+  birim: Birim;
+  /** kuruş; null = fiyat girilmemiş */
+  fiyat: number | null;
+  oncekiFiyat: number | null;
+  fiyatTarihi: string | null;
+}
+
+export interface HamBilesen {
+  id: string;
+  tur: BilesenTuru;
+  hammaddeId: string | null;
+  araReceteId: string | null;
+  miktar: number | null;
+  tutar: number | null;
+}
+
+export interface HamRecete {
+  id: string;
+  ad: string;
+  kategori: string;
+  partiAdi: string;
+  verim: number;
+  birim: Birim;
+  dilim: number | null;
+  satisFiyati: number | null;
+  alerjenler: string[];
+  ara: boolean;
+  bilesenler: HamBilesen[];
+}
+
+export type Durum = ReceteDurumu | "fiyat-eksik" | "satis-yok" | "bos";
+
+export interface CozulmusRecete {
+  recete: Recete;
+  maliyet: ReceteMaliyeti;
+  /** Fiyatı girilmemiş hammaddelerin adları (iç içe ara ürünlerdekiler dahil) */
+  eksikler: string[];
+  ara: boolean;
+  satisVar: boolean;
+}
+
+/**
+ * Ham reçeteleri hesaplanabilir hâle getirir: hammadde fiyatlarını yerine koyar,
+ * ara ürünlerin birim maliyetini (iç içe olsa da) çözer.
+ */
+export function receteleriCoz(
+  receteler: HamRecete[],
+  hammaddeler: HamHammadde[],
+): Map<string, CozulmusRecete> {
+  const hm = new Map(hammaddeler.map((h) => [h.id, h]));
+  const rm = new Map(receteler.map((r) => [r.id, r]));
+  const sonuc = new Map<string, CozulmusRecete>();
+  const yolda = new Set<string>();
+
+  function coz(id: string): CozulmusRecete | null {
+    const hazir = sonuc.get(id);
+    if (hazir) return hazir;
+    const r = rm.get(id);
+    if (!r || yolda.has(id)) return null; // kayıp ya da döngü: 0 sayılır
+    yolda.add(id);
+
+    const eksikler = new Set<string>();
+    const bilesenler: Bilesen[] = r.bilesenler.map((b) => {
+      if (b.tur === "iscilik" || b.tur === "gider") {
+        return {
+          id: b.id,
+          tur: b.tur,
+          ad: b.tur === "iscilik" ? "İşçilik" : "Fabrika giderleri",
+          birimFiyat: b.tutar ?? 0,
+        };
+      }
+      if (b.tur === "hammadde") {
+        const h = b.hammaddeId ? hm.get(b.hammaddeId) : undefined;
+        const eksik = !h || h.fiyat === null;
+        if (eksik) eksikler.add(h?.ad ?? "Silinmiş hammadde");
+        return {
+          id: b.id,
+          tur: b.tur,
+          ad: h?.ad ?? "Silinmiş hammadde",
+          miktar: b.miktar ?? 0,
+          birim: h?.birim ?? "kg",
+          birimFiyat: h?.fiyat ?? 0,
+          hammaddeId: b.hammaddeId ?? undefined,
+          eksik,
+        };
+      }
+      const alt = b.araReceteId ? coz(b.araReceteId) : null;
+      alt?.eksikler.forEach((e) => eksikler.add(e));
+      return {
+        id: b.id,
+        tur: b.tur,
+        ad: alt?.recete.ad ?? rm.get(b.araReceteId ?? "")?.ad ?? "Silinmiş ara ürün",
+        miktar: b.miktar ?? 0,
+        birim: alt?.recete.birim ?? "kg",
+        birimFiyat: alt?.maliyet.birim ?? 0,
+        araReceteId: b.araReceteId ?? undefined,
+        eksik: !alt,
+      };
+    });
+
+    const recete: Recete = {
+      id: r.id,
+      ad: r.ad,
+      kategori: r.kategori,
+      partiAdi: r.partiAdi,
+      verim: r.verim,
+      birim: r.birim,
+      dilim: r.dilim ?? undefined,
+      satisFiyati: r.satisFiyati ?? 0,
+      alerjenler: r.alerjenler,
+      bilesenler,
+      ara: r.ara,
+    };
+    const c: CozulmusRecete = {
+      recete,
+      maliyet: receteMaliyeti(recete),
+      eksikler: [...eksikler],
+      ara: r.ara,
+      satisVar: r.satisFiyati !== null && r.satisFiyati > 0,
+    };
+    yolda.delete(id);
+    sonuc.set(id, c);
+    return c;
+  }
+
+  for (const r of receteler) coz(r.id);
+  return sonuc;
+}
+
+export function durumBul(c: CozulmusRecete, hedef: number): Durum {
+  if (c.recete.bilesenler.length === 0) return "bos";
+  if (c.eksikler.length > 0) return "fiyat-eksik";
+  if (!c.satisVar) return "satis-yok";
+  return receteDurumu(c.maliyet.oran, hedef);
 }

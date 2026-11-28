@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { Cubuk, Dugme, Kart, KartBasligi, Kutu, SayfaBasi, Secim } from "@/components/ui";
 import { degisim, miktar, sayi, tl, tlTam, yuzde, yuzTlde } from "@/lib/bicim";
-import { enKazandiranlar, gun, gunOzeti, subeleriGetir, zamUyarisi } from "@/lib/veri";
+import { oturum, veri } from "@/lib/oturum";
+import { gun } from "@/lib/veri";
+import { PanoBaslangic } from "./PanoBaslangic";
 
 export const metadata = { title: "Pano" };
 
 const fazla = (n: number) =>
   n >= 0 ? `Geçen cumadan ${yuzde(n)} fazla` : `Geçen cumadan ${yuzde(-n)} az`;
 
-export default function Pano() {
-  const ozet = gunOzeti();
-  const subeler = subeleriGetir();
+export default async function Pano() {
+  const { firma } = await oturum();
+  const v = await veri();
+  if (!firma.ornek) return <PanoBaslangic v={v} firmaAdi={firma.ad} />;
+  const ozet = v.gunOzeti();
+  const subeler = v.subeler();
   const ilkBes = subeler.slice(0, 5);
-  const urunler = enKazandiranlar(5);
-  const zam = zamUyarisi();
+  const urunler = v.enKazandiranlar(5);
+  const zam = v.zamUyarisi();
 
   return (
     <>
@@ -43,10 +48,10 @@ export default function Pano() {
               {zam.hammadde} {yuzde(zam.yuzde)} zamlandı
             </div>
             <div className="mt-1 text-[15px] text-[#e7ddd6]">
-              {zam.recete.ad}: {zam.recete.partiAdi} başı {tl(zam.partiKaybi)} kaybediyorsun.
+              {zam.recete.recete.ad}: {zam.recete.recete.partiAdi} başı {tl(zam.partiKaybi)} kaybediyorsun.
             </div>
           </div>
-          <Dugme tur="acik" href={`/receteler/${zam.recete.id}`}>
+          <Dugme tur="acik" href={`/receteler/${zam.recete.recete.id}`}>
             Fiyatı gözden geçir
           </Dugme>
         </div>

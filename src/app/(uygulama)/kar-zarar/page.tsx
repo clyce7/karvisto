@@ -1,6 +1,7 @@
 import { Aciklama, Dugme, Hap, Kart, KartBasligi, SayfaBasi, TabloKutusu } from "@/components/ui";
 import { miktar, tl, tlTam, yuzTlde } from "@/lib/bicim";
-import { ayOzeti } from "@/lib/veri";
+import { SatisYok } from "@/components/SatisYok";
+import { oturum, veri } from "@/lib/oturum";
 
 export const metadata = { title: "Kâr-Zarar" };
 
@@ -12,8 +13,10 @@ const renk: Record<string, string> = {
   kar: "bg-c-green",
 };
 
-export default function KarZarar() {
-  const a = ayOzeti();
+export default async function KarZarar() {
+  const { firma } = await oturum();
+  if (!firma.ornek) return <SatisYok ekran="Kâr-Zarar" />;
+  const a = (await veri()).ayOzeti();
   const dilimler = [
     ...a.kalemler,
     { id: "kar", ad: "Kâr", tutar: a.kar, pay: a.karOrani, not: null as string | null },

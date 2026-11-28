@@ -1,5 +1,5 @@
 import { Aciklama, Cubuk, Dugme, Logo } from "@/components/ui";
-import { eslestirme, receteleriGetir, subeleriGetir } from "@/lib/veri";
+import { eslestirme, ornekVeri } from "@/lib/veri";
 
 export const metadata = { title: "Kurulum" };
 
@@ -45,13 +45,14 @@ function Adim({
 
 export default function Kurulum() {
   const kalan = eslestirme.toplam - eslestirme.eslesen;
-  const receteler = receteleriGetir();
+  const v = ornekVeri();
+  const receteler = v.receteler().filter((r) => !r.ara);
 
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-7 gap-y-2 border-b border-line px-4 py-3.5 sm:px-9">
         <div className="flex grow flex-wrap items-center gap-x-5 gap-y-1">
-          <Logo />
+          <Logo baglanti={false} />
           <span className="text-[15px] text-muted">Kurulum · 6 adımın 4&apos;üncüsü</span>
         </div>
         <span className="rounded-full bg-sun px-3 py-[5px] text-[13px] font-bold text-[#3d2d00]">
@@ -64,7 +65,7 @@ export default function Kurulum() {
           <ol className="flex flex-col gap-1.5">
             <Adim no={1} ad="Firma bilgileri" alt="Tamam" durum="tamam" />
             <Adim no={2} ad="Kasa programı" alt="Wolvox bağlandı" durum="tamam" />
-            <Adim no={3} ad="Şubeler" alt={`${subeleriGetir().length} şube bulundu`} durum="tamam" />
+            <Adim no={3} ad="Şubeler" alt={`${ornekVeri().subeler().length} şube bulundu`} durum="tamam" />
             <Adim no={4} ad="Ürünleri eşleştir" alt={`${kalan} ürün seni bekliyor`} durum="simdi" />
             <Adim no={5} ad="Reçeteler" alt="Excel'den aktar ya da elle gir" durum="sonra" />
             <Adim no={6} ad="İşçilik ve giderler" alt="Kâr-zarar için gerekli" durum="sonra" />

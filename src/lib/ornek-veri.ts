@@ -1,86 +1,96 @@
-// ÖRNEK VERİ. Gerçek veritabanı ve Wolvox bağlantısı gelene kadar ekranlar buradan beslenir.
-// Buradaki firma, şube ve rakamların hepsi kurgusaldır.
-// Ekranlar bu dosyayı doğrudan değil, src/lib/veri.ts üzerinden okur; böylece
-// veritabanına geçerken yalnız veri.ts değişir.
+// ÖRNEK VERİ. Buradaki firma, şube ve rakamların hepsi kurgusaldır.
+//  * Hammaddeler ve reçeteler: "Örnek verilerle başla" seçilince veritabanına yazılır
+//    (src/lib/ornek-yukle.ts) ve testlerin doğrulama örneğidir.
+//  * Şubeler ve satışlar: satış veritabanı (Tur 3) gelene kadar örnek firmanın
+//    Pano, Satışlar, Şubeler ve Kâr-Zarar ekranlarını besler.
 
-import type { Recete, UrunSatisi } from "./hesap";
+import type { HamHammadde, HamRecete } from "./hesap";
 
 const TL = 100; // kuruş
 
-export const firma = { ad: "Örnek Fırın", hedefOran: 0.55, fiyatAdimi: 10 * TL };
-
 export const gun = { etiket: "27 Kasım Cuma", kiyas: "geçen cumaya göre", alindi: "06.00" };
 
-export interface Hammadde {
-  id: string;
-  ad: string;
-  birim: "kg" | "adet";
-  /** kuruş; null = fiyat girilmemiş */
-  fiyat: number | null;
-  oncekiFiyat: number | null;
-  guncellendi: string | null;
-}
-
-export const hammaddeler: Hammadde[] = [
-  { id: "fistik", ad: "Antep fıstığı", birim: "kg", fiyat: 1450 * TL, oncekiFiyat: 134259, guncellendi: "24 Kasım" },
-  { id: "yumurta", ad: "Yumurta", birim: "adet", fiyat: 420, oncekiFiyat: 400, guncellendi: "20 Kasım" },
-  { id: "un", ad: "Un (baklavalık)", birim: "kg", fiyat: 24 * TL, oncekiFiyat: 2350, guncellendi: "17 Kasım" },
-  { id: "ceviz", ad: "Ceviz içi", birim: "kg", fiyat: 610 * TL, oncekiFiyat: 63017, guncellendi: "12 Kasım" },
-  { id: "tereyagi", ad: "Tereyağı (sade)", birim: "kg", fiyat: 520 * TL, oncekiFiyat: null, guncellendi: "3 Kasım" },
-  { id: "seker", ad: "Toz şeker", birim: "kg", fiyat: 3850, oncekiFiyat: null, guncellendi: "3 Kasım" },
-  { id: "peynir", ad: "Beyaz peynir", birim: "kg", fiyat: 265 * TL, oncekiFiyat: null, guncellendi: "1 Kasım" },
-  { id: "susam", ad: "Susam", birim: "kg", fiyat: 142 * TL, oncekiFiyat: null, guncellendi: "1 Kasım" },
-  { id: "pekmez", ad: "Pekmez", birim: "kg", fiyat: 95 * TL, oncekiFiyat: null, guncellendi: "1 Kasım" },
-  { id: "kaymak", ad: "Kaymak", birim: "kg", fiyat: null, oncekiFiyat: null, guncellendi: null },
+export const hammaddeler: HamHammadde[] = [
+  { id: "fistik", ad: "Antep fıstığı", birim: "kg", fiyat: 1450 * TL, oncekiFiyat: 134259, fiyatTarihi: "2026-11-24" },
+  { id: "yumurta", ad: "Yumurta", birim: "adet", fiyat: 420, oncekiFiyat: 400, fiyatTarihi: "2026-11-20" },
+  { id: "un", ad: "Un (baklavalık)", birim: "kg", fiyat: 24 * TL, oncekiFiyat: 2350, fiyatTarihi: "2026-11-17" },
+  { id: "ceviz", ad: "Ceviz içi", birim: "kg", fiyat: 610 * TL, oncekiFiyat: 63017, fiyatTarihi: "2026-11-12" },
+  { id: "tereyagi", ad: "Tereyağı (sade)", birim: "kg", fiyat: 520 * TL, oncekiFiyat: null, fiyatTarihi: "2026-11-03" },
+  { id: "seker", ad: "Toz şeker", birim: "kg", fiyat: 3850, oncekiFiyat: null, fiyatTarihi: "2026-11-03" },
+  { id: "peynir", ad: "Beyaz peynir", birim: "kg", fiyat: 265 * TL, oncekiFiyat: null, fiyatTarihi: "2026-11-01" },
+  { id: "susam", ad: "Susam", birim: "kg", fiyat: 142 * TL, oncekiFiyat: null, fiyatTarihi: "2026-11-01" },
+  { id: "pekmez", ad: "Pekmez", birim: "kg", fiyat: 95 * TL, oncekiFiyat: null, fiyatTarihi: "2026-11-01" },
+  { id: "kaymak", ad: "Kaymak", birim: "kg", fiyat: null, oncekiFiyat: null, fiyatTarihi: null },
 ];
 
-const h = (id: string, miktar: number) => {
-  const x = hammaddeler.find((y) => y.id === id)!;
-  return { tur: "hammadde" as const, ad: x.ad, miktar, birim: x.birim, birimFiyat: x.fiyat ?? 0, hammaddeId: id };
-};
-const ara = (ad: string, miktar: number, kgFiyat: number) => ({
-  tur: "ara" as const, ad, miktar, birim: "kg" as const, birimFiyat: kgFiyat,
+let sayac = 0;
+const sira = () => `b${++sayac}`;
+const h = (hammaddeId: string, miktar: number) => ({
+  id: sira(), tur: "hammadde" as const, hammaddeId, araReceteId: null, miktar, tutar: null,
 });
-const iscilik = (tutar: number) => ({ tur: "iscilik" as const, ad: "İşçilik", birimFiyat: tutar });
-const gider = (tutar: number) => ({ tur: "gider" as const, ad: "Fabrika giderleri", birimFiyat: tutar });
+const ara = (araReceteId: string, miktar: number) => ({
+  id: sira(), tur: "ara" as const, hammaddeId: null, araReceteId, miktar, tutar: null,
+});
+const iscilik = (tutar: number) => ({
+  id: sira(), tur: "iscilik" as const, hammaddeId: null, araReceteId: null, miktar: null, tutar,
+});
+const gider = (tutar: number) => ({
+  id: sira(), tur: "gider" as const, hammaddeId: null, araReceteId: null, miktar: null, tutar,
+});
 
-export const receteler: Recete[] = [
+export const receteler: HamRecete[] = [
+  // Ara ürünler: 10 kg'lık parti; kg maliyeti hamur 29,50 TL, şerbet 30,00 TL
   {
-    id: "fistikli-baklava", ad: "Fıstıklı Baklava", kategori: "Baklava",
+    id: "baklava-hamuru", ad: "Baklava hamuru", kategori: "Ara ürün", ara: true,
+    partiAdi: "parti", verim: 10, birim: "kg", dilim: null, satisFiyati: null, alerjenler: ["Gluten", "Yumurta"],
+    bilesenler: [h("un", 7), h("yumurta", 10), iscilik(8500)],
+  },
+  {
+    id: "serbet", ad: "Şerbet", kategori: "Ara ürün", ara: true,
+    partiAdi: "kazan", verim: 10, birim: "kg", dilim: null, satisFiyati: null, alerjenler: [],
+    bilesenler: [h("seker", 6), iscilik(6900)],
+  },
+  {
+    id: "fistikli-baklava", ad: "Fıstıklı Baklava", kategori: "Baklava", ara: false,
     partiAdi: "tepsi", verim: 3.2, birim: "kg", dilim: 64, satisFiyati: 1050 * TL,
     alerjenler: ["Gluten", "Süt", "Sert kabuklu yemiş"],
-    bilesenler: [h("fistik", 0.85), h("tereyagi", 0.9), iscilik(18240), ara("Baklava hamuru", 1.6, 2950), ara("Şerbet", 1.57, 3000), gider(3500)],
+    bilesenler: [h("fistik", 0.85), h("tereyagi", 0.9), ara("baklava-hamuru", 1.6), ara("serbet", 1.57), iscilik(18240), gider(3500)],
   },
   {
-    id: "cevizli-baklava", ad: "Cevizli Baklava", kategori: "Baklava",
+    id: "cevizli-baklava", ad: "Cevizli Baklava", kategori: "Baklava", ara: false,
     partiAdi: "tepsi", verim: 3.2, birim: "kg", dilim: 64, satisFiyati: 780 * TL,
     alerjenler: ["Gluten", "Süt", "Sert kabuklu yemiş"],
-    bilesenler: [h("ceviz", 1.3), h("tereyagi", 0.9), iscilik(18240), ara("Baklava hamuru", 1.6, 2950), ara("Şerbet", 1.57, 3000), gider(3670)],
+    bilesenler: [h("ceviz", 1.3), h("tereyagi", 0.9), ara("baklava-hamuru", 1.6), ara("serbet", 1.57), iscilik(18240), gider(3670)],
   },
   {
-    id: "su-boregi", ad: "Su Böreği", kategori: "Börek",
-    partiAdi: "tepsi", verim: 5, birim: "kg", satisFiyati: 420 * TL,
+    id: "su-boregi", ad: "Su Böreği", kategori: "Börek", ara: false,
+    partiAdi: "tepsi", verim: 5, birim: "kg", dilim: null, satisFiyati: 420 * TL,
     alerjenler: ["Gluten", "Süt", "Yumurta"],
-    bilesenler: [h("peynir", 1.6), h("tereyagi", 0.7), iscilik(22000), h("yumurta", 20), h("un", 2), gider(4000)],
+    bilesenler: [h("peynir", 1.6), h("tereyagi", 0.7), h("yumurta", 20), h("un", 2), iscilik(22000), gider(4000)],
   },
   {
-    id: "simit", ad: "Simit", kategori: "Simit ve poğaça",
-    partiAdi: "parti", verim: 100, birim: "adet", satisFiyati: 15 * TL,
+    id: "simit", ad: "Simit", kategori: "Simit ve poğaça", ara: false,
+    partiAdi: "parti", verim: 100, birim: "adet", dilim: null, satisFiyati: 15 * TL,
     alerjenler: ["Gluten", "Susam"],
-    bilesenler: [h("un", 8), h("susam", 1.2), iscilik(15000), h("pekmez", 1), gider(3260)],
+    bilesenler: [h("un", 8), h("susam", 1.2), h("pekmez", 1), iscilik(15000), gider(3260)],
   },
   {
-    id: "pogaca", ad: "Poğaça", kategori: "Simit ve poğaça",
-    partiAdi: "parti", verim: 100, birim: "adet", satisFiyati: 20 * TL,
+    id: "pogaca", ad: "Poğaça", kategori: "Simit ve poğaça", ara: false,
+    partiAdi: "parti", verim: 100, birim: "adet", dilim: null, satisFiyati: 20 * TL,
     alerjenler: ["Gluten", "Süt", "Yumurta"],
-    bilesenler: [h("peynir", 1.5), h("tereyagi", 0.3), h("un", 6), iscilik(14000), h("yumurta", 10), gider(3050)],
+    bilesenler: [h("peynir", 1.5), h("tereyagi", 0.3), h("un", 6), h("yumurta", 10), iscilik(14000), gider(3050)],
   },
   {
-    id: "kuru-pasta", ad: "Kuru Pasta", kategori: "Diğer",
-    partiAdi: "parti", verim: 4, birim: "kg", satisFiyati: 300 * TL,
+    id: "kuru-pasta", ad: "Kuru Pasta", kategori: "Diğer", ara: false,
+    partiAdi: "parti", verim: 4, birim: "kg", dilim: null, satisFiyati: 300 * TL,
     alerjenler: ["Gluten", "Süt", "Yumurta"],
-    bilesenler: [h("tereyagi", 1.6), iscilik(30000), h("un", 1.5), h("yumurta", 8), h("seker", 0.8), gider(3960)],
+    bilesenler: [h("tereyagi", 1.6), h("un", 1.5), h("yumurta", 8), h("seker", 0.8), iscilik(30000), gider(3960)],
   },
+];
+
+export const subeAdlari = [
+  "Merkez", "Çarşı", "Sahil", "Üniversite", "Sanayi", "Terminal",
+  "Hastane", "Yenimahalle", "Kale", "İstasyon", "Organize",
 ];
 
 export const subeler = [
@@ -104,16 +114,19 @@ export const saatlik = [141, 247, 330, 238, 186, 216, 290, 260, 193, 223, 305, 3
   (fis, i) => ({ saat: 7 + i, fis }),
 );
 
-/** Dünkü satışlar. miktar × reçetedeki birim maliyet = maliyet; veri.ts hesaplar. */
-export const satislar: (Omit<UrunSatisi, "maliyet"> & { maliyet?: number })[] = [
-  { receteId: "fistikli-baklava", ad: "Fıstıklı Baklava", kategori: "Baklava", birim: "kg", miktar: 182, fis: 612, ciro: 191100 * TL, degisim: 9.4 },
-  { receteId: "su-boregi", ad: "Su Böreği", kategori: "Börek", birim: "kg", miktar: 240, fis: 804, ciro: 100800 * TL, degisim: 2.1 },
-  { receteId: "cevizli-baklava", ad: "Cevizli Baklava", kategori: "Baklava", birim: "kg", miktar: 96, fis: 318, ciro: 74880 * TL, degisim: -4.8 },
-  { receteId: "simit", ad: "Simit", kategori: "Simit ve poğaça", birim: "adet", miktar: 2150, fis: 1240, ciro: 32250 * TL, degisim: 6.0 },
-  { receteId: "pogaca", ad: "Poğaça", kategori: "Simit ve poğaça", birim: "adet", miktar: 1480, fis: 905, ciro: 29600 * TL, degisim: 1.3 },
-  { receteId: "kuru-pasta", ad: "Kuru Pasta", kategori: "Diğer", birim: "kg", miktar: 38, fis: 142, ciro: 11400 * TL, degisim: -0.8 },
-  // Reçetesi henüz eşleşmemiş kalan ürünlerin toplamı
-  { receteId: null, ad: "Diğer ürünler", kategori: "Diğer", birim: "adet", miktar: 0, fis: 0, ciro: 46220 * TL, maliyet: 2537200, degisim: 3.5 },
+/**
+ * Dünkü satışlar. Ürün, reçeteye adıyla bağlanır; maliyet = miktar × reçetenin
+ * güncel birim maliyeti (veri.ts hesaplar). "maliyet" verilmişse o kullanılır.
+ */
+export const satislar = [
+  { receteAdi: "Fıstıklı Baklava", ad: "Fıstıklı Baklava", kategori: "Baklava", birim: "kg" as const, miktar: 182, fis: 612, ciro: 191100 * TL, degisim: 9.4 },
+  { receteAdi: "Su Böreği", ad: "Su Böreği", kategori: "Börek", birim: "kg" as const, miktar: 240, fis: 804, ciro: 100800 * TL, degisim: 2.1 },
+  { receteAdi: "Cevizli Baklava", ad: "Cevizli Baklava", kategori: "Baklava", birim: "kg" as const, miktar: 96, fis: 318, ciro: 74880 * TL, degisim: -4.8 },
+  { receteAdi: "Simit", ad: "Simit", kategori: "Simit ve poğaça", birim: "adet" as const, miktar: 2150, fis: 1240, ciro: 32250 * TL, degisim: 6.0 },
+  { receteAdi: "Poğaça", ad: "Poğaça", kategori: "Simit ve poğaça", birim: "adet" as const, miktar: 1480, fis: 905, ciro: 29600 * TL, degisim: 1.3 },
+  { receteAdi: "Kuru Pasta", ad: "Kuru Pasta", kategori: "Diğer", birim: "kg" as const, miktar: 38, fis: 142, ciro: 11400 * TL, degisim: -0.8 },
+  // Reçetesi eşleşmemiş kalan ürünlerin toplamı
+  { receteAdi: null, ad: "Diğer ürünler", kategori: "Diğer", birim: "adet" as const, miktar: 0, fis: 0, ciro: 46220 * TL, maliyet: 2537200, degisim: 3.5 },
 ];
 
 export const ay = {
@@ -133,8 +146,8 @@ export const ay = {
     { id: "universite", ad: "Üniversite", ciro: 1230000 * TL, kar: 233700 * TL },
     { id: "sanayi", ad: "Sanayi", ciro: 1096000 * TL, kar: 67952 * TL },
   ],
-  /** Ay içinde satılan miktarlar (zarar hesabı için) */
-  satilan: { "kuru-pasta": 1040 } as Record<string, number>,
+  /** Ay içinde satılan miktarlar, reçete adına göre (zarar hesabı için) */
+  satilan: { "Kuru Pasta": 1040 } as Record<string, number>,
 };
 
 export const eslestirme = {

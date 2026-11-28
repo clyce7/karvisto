@@ -1,10 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { onerilenPartiFiyati, receteDurumu, receteMaliyeti, zamEtkisi } from "./hesap";
-import { receteler } from "./ornek-veri";
-import { ayOzeti, gunOzeti, subeleriGetir, zamUyarisi } from "./veri";
+import {
+  type HamRecete,
+  durumBul,
+  onerilenPartiFiyati,
+  receteDurumu,
+  receteleriCoz,
+  zamEtkisi,
+} from "./hesap";
+import { hammaddeler, receteler } from "./ornek-veri";
+import { ornekVeri } from "./veri";
 
 const kurus = (n: number) => Math.round(n);
-const bul = (id: string) => receteler.find((r) => r.id === id)!;
+const v = ornekVeri();
+const bul = (id: string) => v.cozulmus.get(id)!.recete;
+const receteMaliyeti = (r: { id: string }) => v.cozulmus.get(r.id)!.maliyet;
+const { ayOzeti, gunOzeti, subeleriGetir, zamUyarisi } = {
+  ayOzeti: () => v.ayOzeti(),
+  gunOzeti: () => v.gunOzeti(),
+  subeleriGetir: () => v.subeler(),
+  zamUyarisi: () => v.zamUyarisi(),
+};
 
 describe("Fıstıklı Baklava doğrulama örneği", () => {
   const m = receteMaliyeti(bul("fistikli-baklava"));
@@ -46,7 +61,7 @@ describe("zam", () => {
   it("panodaki uyarı en çok kaybettiren zammı seçer", () => {
     const u = zamUyarisi()!;
     expect(u.hammadde).toBe("Antep fıstığı");
-    expect(u.recete.id).toBe("fistikli-baklava");
+    expect(u.recete.recete.id).toBe("fistikli-baklava");
   });
 });
 
@@ -68,4 +83,39 @@ describe("özetler", () => {
 
 describe("yuvarlama", () => {
   it("tam adımda yukarı kaymaz", () => expect(onerilenPartiFiyati(55000, 0.55, 1000)).toBe(100000));
+});
+
+describe("ara ürünler", () => {
+  it("hamur kg 29,50 TL, şerbet kg 30,00 TL", () => {
+    expect(kurus(receteMaliyeti(bul("baklava-hamuru")).birim)).toBe(2950);
+    expect(kurus(receteMaliyeti(bul("serbet")).birim)).toBe(3000);
+  });
+
+  it("ara ürünün hammaddesi zamlanınca onu kullanan reçete de pahalanır", () => {
+    const zamli = hammaddeler.map((h) => (h.id === "un" ? { ...h, fiyat: 4800 } : h));
+    const yeni = receteleriCoz(receteler, zamli).get("fistikli-baklava")!;
+    // hamur: 7 kg un × 24 TL fark = 168 TL / 10 kg = 16,80 TL/kg; tepside 1,6 kg = 26,88 TL
+    expect(kurus(yeni.maliyet.parti)).toBe(201220 + 2688);
+  });
+
+  it("fiyatı eksik hammadde iç içe ara üründen de bildirilir", () => {
+    const eksik = hammaddeler.map((h) => (h.id === "seker" ? { ...h, fiyat: null } : h));
+    const c = receteleriCoz(receteler, eksik).get("fistikli-baklava")!;
+    expect(c.eksikler).toEqual(["Toz şeker"]);
+    expect(durumBul(c, 0.55)).toBe("fiyat-eksik");
+  });
+
+  it("döngü sonsuza girmez", () => {
+    const a: HamRecete = { ...receteler[0], id: "a", bilesenler: [{ id: "x", tur: "ara", hammaddeId: null, araReceteId: "b", miktar: 1, tutar: null }] };
+    const b: HamRecete = { ...receteler[0], id: "b", bilesenler: [{ id: "y", tur: "ara", hammaddeId: null, araReceteId: "a", miktar: 1, tutar: null }] };
+    expect(receteleriCoz([a, b], hammaddeler).size).toBe(2);
+  });
+
+  it("durumlar: boş reçete ve satış fiyatı olmayan", () => {
+    const bos: HamRecete = { ...receteler[2], id: "bos", bilesenler: [] };
+    const satissiz: HamRecete = { ...receteler[2], id: "s", satisFiyati: null };
+    const m = receteleriCoz([...receteler, bos, satissiz], hammaddeler);
+    expect(durumBul(m.get("bos")!, 0.55)).toBe("bos");
+    expect(durumBul(m.get("s")!, 0.55)).toBe("satis-yok");
+  });
 });

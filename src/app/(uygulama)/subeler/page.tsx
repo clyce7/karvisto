@@ -1,12 +1,17 @@
 import { Kart, KartBasligi, Kutu, SayfaBasi, Secim, TabloKutusu } from "@/components/ui";
 import { degisim, sayi, tl, tlTam, yuzde } from "@/lib/bicim";
-import { gun, gunOzeti, subeleriGetir } from "@/lib/veri";
+import { SatisYok } from "@/components/SatisYok";
+import { oturum, veri } from "@/lib/oturum";
+import { gun } from "@/lib/veri";
 
 export const metadata = { title: "Şubeler" };
 
-export default function Subeler() {
-  const subeler = subeleriGetir();
-  const ozet = gunOzeti();
+export default async function Subeler() {
+  const { firma } = await oturum();
+  if (!firma.ornek) return <SatisYok ekran="Şubeler" />;
+  const v = await veri();
+  const subeler = v.subeler();
+  const ozet = v.gunOzeti();
   const buyuyen = subeler.filter((s) => s.degisim > 0).length;
   const enCokBuyuyen = subeler.reduce((a, b) => (b.degisim > a.degisim ? b : a));
   const enCokDusen = subeler.reduce((a, b) => (b.degisim < a.degisim ? b : a));

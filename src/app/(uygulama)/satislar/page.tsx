@@ -1,22 +1,27 @@
 import { Kart, KartBasligi, SayfaBasi, Secim, TabloKutusu } from "@/components/ui";
 import { degisim, miktar, sayi, tlTam, yuzde } from "@/lib/bicim";
-import { gun, gunOzeti, kategoriPaylari, saatlikGetir, satislariGetir } from "@/lib/veri";
+import { SatisYok } from "@/components/SatisYok";
+import { oturum, veri } from "@/lib/oturum";
+import { gun } from "@/lib/veri";
 
 export const metadata = { title: "Satışlar" };
 
 const kategoriRengi = ["bg-brand", "bg-c-blue", "bg-c-amber", "bg-ink", "bg-c-green"];
 const saat = (n: number) => `${String(n).padStart(2, "0")}.00`;
 
-export default function Satislar() {
-  const ozet = gunOzeti();
-  const saatler = saatlikGetir();
+export default async function Satislar() {
+  const { firma } = await oturum();
+  if (!firma.ornek) return <SatisYok ekran="Satışlar" />;
+  const v = await veri();
+  const ozet = v.gunOzeti();
+  const saatler = v.saatlik();
   const zirve = saatler.find((s) => s.zirve)!;
   const sakin = saatler.reduce((a, b) => (b.fis < a.fis ? b : a));
-  const kategoriler = kategoriPaylari();
-  const urunler = satislariGetir()
+  const kategoriler = v.kategoriPaylari();
+  const urunler = v.satislar()
     .filter((u) => u.receteId)
     .sort((a, b) => b.ciro - a.ciro);
-  const diger = satislariGetir().filter((u) => !u.receteId);
+  const diger = v.satislar().filter((u) => !u.receteId);
 
   return (
     <>
